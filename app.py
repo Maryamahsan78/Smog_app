@@ -14,25 +14,36 @@ history = pd.read_csv('history_daily.csv', index_col=0, parse_dates=True)
 LEVEL, THR = model_live['alert_level'], model_live['alert_threshold_predicted']
 
 
-@st.cache_data(ttl=3600, show_spinner='Loading the latest data from Open-Meteo...')
+@st.cache_data(ttl=6 * 3600, show_spinner='Loading the latest data from Open-Meteo...')
 def get_live():
-    try: return su.to_daily(su.fetch_hourly(45)), ''
-    except Exception as e: return None, f'{type(e).__name__}: {str(e)[:150]}'
+    """Returns (daily table, error text, source). Source is 'live', 'cache' (last successful download) or 'bundled'."""
+    try:
+        d = su.to_daily(su.fetch_hourly(21))
+        try: d.to_csv('live_cache.csv')
+        except Exception: pass
+        return d, '', 'live'
+    except Exception as e:
+        err = f'{type(e).__name__}: {str(e)[:150]}'
+        try:
+            c = pd.read_csv('live_cache.csv', index_col=0, parse_dates=True)
+            if len(c) and c.index.max() > history.index.max(): return c, err, 'cache'
+        except Exception: pass
+        return None, err, 'bundled'
 
 
-live, live_error = get_live()
+live, live_error, source = get_live()
 daily = live if live is not None else history
 fc = su.latest_forecast(model_live, daily)
-if fc is None and live is not None: daily, live, fc = history, None, su.latest_forecast(model_live, history)
+if fc is None and live is not None: daily, live, source, fc = history, None, 'bundled', su.latest_forecast(model_live, history)
 
 st.title('Lahore Smog Early-Warning')
 st.caption('Tomorrow\'s daily mean PM2.5 for Lahore, forecast from today\'s air quality and weather. **Modelled air quality (CAMS via Open-Meteo, about 45 km resolution), not sensor readings.** A learning project, not a health or safety tool.')
-if live is None: st.warning(f'Live data could not be loaded, so the latest bundled data is shown (up to {history.index.max().date()}). {live_error}')
+if source != 'live': st.warning(f'Live data could not be loaded right now (the free data service may have hit its daily limit), so the most recent saved data is shown, up to {daily.index.max().date()}. The forecast below is therefore for an earlier day. Please try again later. ({live_error})')
 tab1, tab2, tab3 = st.tabs(['Forecast', 'Backtest: how good is it?', 'About and results'])
 
 with tab1:
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric('Based on data through', f"{fc['data_date']:%d %b %Y}"); c2.metric(f"Forecast for {fc['target_date']:%d %b}", f"{fc['forecast']:.0f} µg/m³", f"{fc['forecast'] - fc['pm25_today']:+.0f} vs the latest day ({fc['pm25_today']:.0f})", delta_color='off')
+    c1.metric('Based on data through', f"{fc['data_date']:%d %b %Y}"); c2.metric(f"Forecast for {fc['target_date']:%d %b}", f"{fc['forecast']:.0f} µg/m³", f"{round(fc['forecast'] - fc['pm25_today']) + 0:+d} vs the latest day ({fc['pm25_today']:.0f})", delta_color='off')
     c3.metric(f'Alert (severe above {LEVEL:.0f})', 'ALERT' if fc['alert'] else 'No alert', f'raised when the forecast is above {THR:.0f}', delta_color='off')
     c4.markdown(f"**Health category of the forecast**<br><span style='color:{fc['color']};font-size:1.4rem;font-weight:700'>{fc['category']}</span>", unsafe_allow_html=True)
     st.info(su.ADVICE[fc['category']] + ' (General information, not medical advice.)')
