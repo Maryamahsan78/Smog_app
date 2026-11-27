@@ -42,7 +42,7 @@ def _fetch(url, variables, start, end):
     h = r.json()['hourly']; return pd.DataFrame(h).assign(time=lambda d: pd.to_datetime(d['time'])).set_index('time')
 
 
-def fetch_hourly(days_back=45):
+def fetch_hourly(days_back=21):
     """Hourly air quality + weather for the last `days_back` days from Open-Meteo (the same two sources as the training data)."""
     today = pd.Timestamp.today().normalize(); start = (today - pd.Timedelta(days=days_back)).strftime('%Y-%m-%d')
     aq = _fetch(AQ_URL, AQ_VARS, start, today.strftime('%Y-%m-%d'))
