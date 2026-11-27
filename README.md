@@ -1,5 +1,7 @@
 # Lahore Smog Early-Warning
 
+https://smogapp.streamlit.app
+
 Every evening: forecast **tomorrow's daily mean PM2.5 in Lahore** and raise an **alert** if it is likely to exceed 125.4 µg/m³ (US EPA "Very unhealthy" starts above 125.4).
 A Ridge regression, compared honestly against baselines, with a Streamlit app.
 
